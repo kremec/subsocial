@@ -18,7 +18,14 @@ interface FeedCardProps {
 
 export const FeedCard: FC<FeedCardProps> = memo((props) => {
   const { row, media } = props;
-  const { now, activePostUrl, openMedia, activate, setVideoView } = media;
+  const {
+    now,
+    activePostUrl,
+    openMedia,
+    activate,
+    setVideoView,
+    mediaForAlbum,
+  } = media;
   const theme = useTheme();
 
   return (
@@ -30,6 +37,7 @@ export const FeedCard: FC<FeedCardProps> = memo((props) => {
         openMedia,
         activate,
         setVideoView,
+        mediaForAlbum,
       }}
     >
       {row.threaded && (

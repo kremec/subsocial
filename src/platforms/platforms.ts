@@ -1,7 +1,10 @@
 import { type Cookies } from "@preeternal/react-native-cookie-manager";
 
 import { facebookPlatform } from "@/platforms/facebook/config";
-import { facebookFeed } from "@/platforms/facebook/service";
+import {
+  facebookFeed,
+  resolveFacebookAlbum,
+} from "@/platforms/facebook/service";
 import { instagramPlatform } from "@/platforms/instagram/config";
 import { instagramFeed } from "@/platforms/instagram/service";
 import { redditPlatform } from "@/platforms/reddit/config";
@@ -17,7 +20,11 @@ import { PlatformId } from "@/types/platform-id";
 
 const definitions: Record<PlatformId, PlatformDefinition> = {
   [PlatformId.INSTAGRAM]: { ...instagramPlatform, feed: instagramFeed },
-  [PlatformId.FACEBOOK]: { ...facebookPlatform, feed: facebookFeed },
+  [PlatformId.FACEBOOK]: {
+    ...facebookPlatform,
+    feed: facebookFeed,
+    resolveAlbum: resolveFacebookAlbum,
+  },
   [PlatformId.REDDIT]: { ...redditPlatform, feed: redditFeed },
   [PlatformId.X]: { ...xPlatform, feed: xFeed },
   [PlatformId.YOUTUBE]: {

@@ -30,7 +30,7 @@ function mergePost<T extends FeedPost>(post: T, previous?: FeedPost): T {
     replyToSourceId: post.replyToSourceId ?? previous.replyToSourceId,
     threadContextSourceId:
       post.threadContextSourceId ?? previous.threadContextSourceId,
-    facebookAlbum: mediaPost.facebookAlbum,
+    album: mediaPost.album,
     media: mediaPost.media?.map((item, index) => {
       const loaded = previous.media?.[index];
       const merged =

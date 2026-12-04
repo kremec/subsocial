@@ -191,12 +191,17 @@ function postFor(node: FacebookStory): FeedPost | undefined {
     ]),
   );
   const media = [...mediaById.values()];
-  let facebookAlbum: FeedPost["facebookAlbum"];
+  let album: FeedPost["album"];
   for (const attachment of nestedObjects(attachments)) {
     const token = asString(attachment.mediaset_token);
     const { count } = asObject(attachment.all_subattachments);
-    if (token && typeof count === "number" && count > media.length) {
-      facebookAlbum = { token, previewIds: [...mediaById.keys()] };
+    if (
+      token &&
+      media.length &&
+      typeof count === "number" &&
+      count > media.length
+    ) {
+      album = { token, previewIds: [...mediaById.keys()] };
       break;
     }
   }
@@ -210,7 +215,7 @@ function postFor(node: FacebookStory): FeedPost | undefined {
     authorName,
     text: content?.message?.text || node.message?.text || undefined,
     media,
-    facebookAlbum,
+    album,
     attachment: preview?.attachment,
     quote: attached ? postFor(attached) : undefined,
   };
@@ -314,7 +319,7 @@ const albumMediaSchema = z.object({
   page_info: pageInfoSchema,
 });
 
-export async function facebookAlbumMedia(
+export async function resolveFacebookAlbum(
   request: FeedRequest,
   albumToken: string,
 ) {
@@ -377,7 +382,13 @@ export async function facebookAlbumMedia(
     page = albumMediaSchema.parse(asObject(data, "node").media);
     nodes.push(...page.edges.map((edge) => edge?.node));
   }
-  return mediaFor(nodes);
+  const media = mediaFor(nodes);
+  for (const [id, item] of media) {
+    const parsed = feedMediaSchema.safeParse(item);
+    if (parsed.success) media.set(id, parsed.data);
+    else media.delete(id);
+  }
+  return media;
 }
 
 async function loadFacebookToken(request: FeedRequest) {

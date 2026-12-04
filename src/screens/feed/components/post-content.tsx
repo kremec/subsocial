@@ -4,7 +4,6 @@ import { Pressable, View } from "react-native";
 import { useRecyclingState } from "@legendapp/list/react-native";
 
 import { Typography } from "@/components/ui/typography";
-import { loadFacebookAlbum } from "@/platforms/facebook/album";
 import { openPost } from "@/platforms/open-post";
 import { FeedMediaCarousel } from "@/screens/feed/components/feed-media-carousel";
 import { PostAttachment } from "@/screens/feed/components/post-attachment";
@@ -12,7 +11,7 @@ import { PostHeader } from "@/screens/feed/components/post-header";
 import { useTheme } from "@/theme/use-theme";
 import { t } from "@/translation/use-translation";
 import { type FeedPost } from "@/types/feed-post";
-import { PlatformId } from "@/types/platform-id";
+import { type PlatformId } from "@/types/platform-id";
 import { PostVariant } from "@/types/post-variant";
 
 interface PostContentProps {
@@ -29,11 +28,6 @@ export const PostContent: FC<PostContentProps> = (props) => {
   const quote = variant === PostVariant.QUOTE;
   const paddingHorizontal = feed ? theme.spacing.lg : 0;
   const openPostUrl = () => void openPost(platform, post.url, post.androidUrl);
-  const { facebookAlbum, media } = post;
-  const loadMedia =
-    platform === PlatformId.FACEBOOK && facebookAlbum && media
-      ? (signal: AbortSignal) => loadFacebookAlbum(facebookAlbum, media, signal)
-      : undefined;
   const characters = Array.from(post.text || "");
   const longText = characters.length > 280;
   const text =
@@ -117,7 +111,7 @@ export const PostContent: FC<PostContentProps> = (props) => {
               androidUrl={post.androidUrl}
               sourceId={post.sourceId}
               media={post.media}
-              loadMedia={loadMedia}
+              album={post.album}
               onPress={openPostUrl}
             />
           </Pressable>

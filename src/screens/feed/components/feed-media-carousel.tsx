@@ -8,6 +8,7 @@ import { FeedMediaItem } from "@/screens/feed/components/feed-media-item";
 import { FeedMediaContext } from "@/screens/feed/use-feed-list";
 import { useTheme } from "@/theme/use-theme";
 import { type FeedMedia } from "@/types/feed-media";
+import { type FeedAlbum } from "@/types/feed-post";
 import { type PlatformId } from "@/types/platform-id";
 
 interface FeedMediaCarouselProps {
@@ -16,34 +17,45 @@ interface FeedMediaCarouselProps {
   androidUrl?: string;
   sourceId?: string;
   media: FeedMedia[];
-  loadMedia?: (signal: AbortSignal) => Promise<FeedMedia[]>;
+  album?: FeedAlbum;
   onPress: () => void;
 }
 
 export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
-  const { postUrl, platform, androidUrl, sourceId, media, loadMedia, onPress } =
-    props;
+  const {
+    postUrl,
+    platform,
+    androidUrl,
+    sourceId,
+    media: previews,
+    album,
+    onPress,
+  } = props;
   const theme = useTheme();
   const [mediaWidth, setMediaWidth] = useState(0);
-  const [mediaIndex, setMediaIndex] = useState(0);
+  const [index, setMediaIndex] = useState(0);
   const carousel = useRef<ScrollViewInstance>(null);
-  const { openMedia } = useContext(FeedMediaContext)!;
+  const { openMedia, mediaForAlbum } = useContext(FeedMediaContext)!;
+  const media = mediaForAlbum(previews, album);
+  const mediaIndex = Math.min(index, media.length - 1);
   const openAlbum = (index: number) => {
     setMediaIndex(index);
-    openMedia({
-      media,
-      loadMedia,
-      postUrl,
-      platform,
-      androidUrl,
-      sourceId,
-      index,
-      onIndexChange: (selectedIndex) => {
-        if (selectedIndex < media.length) setMediaIndex(selectedIndex);
+    openMedia(
+      {
+        media: previews,
+        postUrl,
+        platform,
+        androidUrl,
+        sourceId,
+        index,
+        onIndexChange: setMediaIndex,
       },
-    });
+      album,
+    );
   };
-  const aspectRatio = Math.min(...media.map((media) => media.aspectRatio || 1));
+  const aspectRatio = Math.min(
+    ...previews.map((media) => media.aspectRatio || 1),
+  );
 
   return (
     <View
@@ -77,9 +89,9 @@ export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
           contentOffset={{ x: mediaIndex * mediaWidth, y: 0 }}
           nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
-          onContentSizeChange={(width) =>
+          onContentSizeChange={() =>
             carousel.current?.scrollTo({
-              x: (mediaIndex * width) / media.length,
+              x: mediaIndex * mediaWidth,
               animated: false,
             })
           }

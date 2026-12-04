@@ -1,4 +1,5 @@
 import { type IconName } from "@/components/ui/icon";
+import { type FeedMedia } from "@/types/feed-media";
 import { type FeedPage } from "@/types/feed-page";
 import { type FeedRequest } from "@/types/feed-request";
 import { type PlatformId } from "@/types/platform-id";
@@ -10,6 +11,10 @@ export interface PlatformDefinition {
     sourceId: string,
     signal: AbortSignal,
   ) => Promise<VideoResolution>;
+  resolveAlbum?: (
+    request: FeedRequest,
+    token: string,
+  ) => Promise<ReadonlyMap<string, FeedMedia>>;
   feed: (request: FeedRequest) => AsyncGenerator<FeedPage>;
   icon: IconName;
   label: string;

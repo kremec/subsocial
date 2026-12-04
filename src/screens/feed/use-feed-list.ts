@@ -18,9 +18,12 @@ import {
 
 import { type MediaAlbum } from "@/components/fullscreen-media";
 import { findPositionIndex, positionFor } from "@/feed/feed-rows";
+import { platformAlbum } from "@/platforms/platform-feed";
 import { useSettingsStore } from "@/stores/settings-store";
 import { type FeedItem, type FeedRow } from "@/types/feed-item";
-import { type FeedPost } from "@/types/feed-post";
+import { type FeedMedia } from "@/types/feed-media";
+import { type FeedAlbum, type FeedPost } from "@/types/feed-post";
+import { type PlatformId } from "@/types/platform-id";
 
 interface ActiveVideo {
   rowId: string;
@@ -31,7 +34,8 @@ export interface FeedMediaContextValue {
   rowId: string;
   now: number;
   activePostUrl?: string;
-  openMedia: (album: MediaAlbum) => void;
+  mediaForAlbum: (previews: FeedMedia[], album?: FeedAlbum) => FeedMedia[];
+  openMedia: (viewer: MediaAlbum, album?: FeedAlbum) => void;
   activate: (rowId: string, postUrl: string) => void;
   setVideoView: (
     rowId: string,
@@ -70,6 +74,9 @@ const postText = (post: FeedPost): string =>
 const sameVideo = (left?: ActiveVideo, right?: ActiveVideo) =>
   left?.rowId === right?.rowId && left?.postUrl === right?.postUrl;
 
+const albumKey = (platform: PlatformId, album: FeedAlbum) =>
+  `${platform}:${album.token}`;
+
 export function useFeedList(options: FeedListOptions) {
   const { items, visible, rememberPosition = false, query, listRef } = options;
   const focused = useIsFocused();
@@ -91,8 +98,88 @@ export function useFeedList(options: FeedListOptions) {
         })
       : items
   ).flatMap((item) => item.rows);
-  const [album, setAlbum] = useState<MediaAlbum>();
-  const playing = visible && !album;
+  const [opened, setOpened] = useState<{
+    viewer: MediaAlbum;
+    album?: FeedAlbum;
+  }>();
+  const [albumMedia, setAlbumMedia] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, FeedMedia>>
+  >(() => new Map());
+  const albumRequests = useRef(new Map<string, AbortController | null>());
+  const viewableRows = useRef<{ query?: string; ids: Set<string> }>(undefined);
+  const loadAlbum = (platform: PlatformId, album: FeedAlbum) => {
+    const key = albumKey(platform, album);
+    const requests = albumRequests.current;
+    if (requests.has(key)) return;
+    const controller = new AbortController();
+    requests.set(key, controller);
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (requests.get(key) === controller) requests.delete(key);
+    }, 30_000);
+    void platformAlbum(platform, album.token, controller.signal)
+      .then(
+        (media) => {
+          if (controller.signal.aborted) return;
+          requests.set(key, null);
+          setAlbumMedia((current) => new Map(current).set(key, media));
+        },
+        () => {
+          if (requests.get(key) === controller) requests.delete(key);
+        },
+      )
+      .finally(() => clearTimeout(timeout));
+  };
+  const loadVisibleAlbums = (visibleItems: FeedRow[]) => {
+    if (!visible) return;
+    for (const row of visibleItems)
+      for (let post: FeedPost | undefined = row.post; post; post = post.quote)
+        if (post.album && post.media?.length)
+          loadAlbum(row.platform, post.album);
+  };
+  const loadCurrentAlbums = useEffectEvent(() => {
+    const viewable = viewableRows.current;
+    if (viewable && viewable.query === query)
+      loadVisibleAlbums(rows.filter((row) => viewable.ids.has(row.id)));
+  });
+  useEffect(() => {
+    loadCurrentAlbums();
+  }, [items, query, visible]);
+  useEffect(() => {
+    const requests = albumRequests.current;
+    const clearRequests = () => {
+      for (const request of requests.values()) request?.abort();
+      requests.clear();
+    };
+    const unsubscribe = useSettingsStore.subscribe(({ settings }, previous) => {
+      const disconnected = previous.settings.connectedPlatforms.some(
+        (platform) => !settings.connectedPlatforms.includes(platform),
+      );
+      if (!disconnected) return;
+      clearRequests();
+      setAlbumMedia(new Map());
+      setOpened(undefined);
+    });
+    return () => {
+      unsubscribe();
+      clearRequests();
+    };
+  }, []);
+  const mediaWithAlbum = (
+    previews: FeedMedia[],
+    platform: PlatformId,
+    album?: FeedAlbum,
+  ) => {
+    if (!album) return previews;
+    const full = albumMedia.get(albumKey(platform, album));
+    if (!full) return previews;
+    const previewIds = new Set(album.previewIds);
+    const extra = [...full].flatMap(([id, media]) =>
+      previewIds.has(id) ? [] : [media],
+    );
+    return extra.length ? [...previews, ...extra] : previews;
+  };
+  const playing = visible && !opened;
   const [now, setNow] = useState(Date.now);
   const ageInputs = useRef({ items, focused });
   const videoViews = useRef(
@@ -208,9 +295,13 @@ export function useFeedList(options: FeedListOptions) {
   const onViewableItemsChanged = (
     info: OnViewableItemsChangedInfo<FeedRow>,
   ) => {
-    readingRowId.current = info.viewableItems.find(
-      (row) => row.isViewable,
-    )?.item.id;
+    const viewable = info.viewableItems.filter((row) => row.isViewable);
+    readingRowId.current = viewable[0]?.item.id;
+    viewableRows.current = {
+      query,
+      ids: new Set(viewable.map((row) => row.item.id)),
+    };
+    loadVisibleAlbums(viewable.map((row) => row.item));
     const state = list.current?.getState();
     if (state && state.scroll <= state.scrollLength * 2) {
       previousScroll.current = { scope: scrollScope, y: state.scroll };
@@ -222,8 +313,28 @@ export function useFeedList(options: FeedListOptions) {
   return {
     viewport,
     updateViewport,
-    album: focused ? album : undefined,
-    setAlbum,
+    fullscreen:
+      focused && opened
+        ? {
+            ...opened.viewer,
+            media: mediaWithAlbum(
+              opened.viewer.media,
+              opened.viewer.platform,
+              opened.album,
+            ),
+            onIndexChange: (index: number) => {
+              opened.viewer.onIndexChange(index);
+              setOpened(
+                (current) =>
+                  current && {
+                    ...current,
+                    viewer: { ...current.viewer, index },
+                  },
+              );
+            },
+            onClose: () => setOpened(undefined),
+          }
+        : undefined,
     showBackToTop: backToTopScope === scrollScope,
     scrollToTop: () =>
       list.current?.scrollToIndex({ index: 0, animated: false }),
@@ -234,7 +345,12 @@ export function useFeedList(options: FeedListOptions) {
         playing && row.id === activeVideo?.rowId
           ? activeVideo.postUrl
           : undefined,
-      openMedia: setAlbum,
+      mediaForAlbum: (previews, album) =>
+        mediaWithAlbum(previews, row.platform, album),
+      openMedia: (viewer, album) => {
+        if (album) loadAlbum(row.platform, album);
+        setOpened({ viewer, album });
+      },
       activate,
       setVideoView,
     }),
@@ -242,7 +358,7 @@ export function useFeedList(options: FeedListOptions) {
       ref: list,
       data: rows,
       initialScrollIndex,
-      extraData: [activeVideo, playing, now],
+      extraData: [activeVideo, playing, now, albumMedia],
       getItemType: (row: FeedRow) =>
         row.threaded ? "thread" : row.post.media?.length ? "media" : "text",
       keyExtractor: (row: FeedRow) => row.id,
