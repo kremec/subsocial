@@ -1,10 +1,14 @@
 import { z } from "zod";
 
 import { aspectRatio } from "@/platforms/aspect-ratio";
-import { facebookFeedPresentationFlags } from "@/platforms/facebook/config";
+import {
+  facebookFeedPresentationFlags,
+  facebookPlatform,
+} from "@/platforms/facebook/config";
 import { edgeSchema } from "@/platforms/facebook/schemas/edge-schema";
 import { feedSchema } from "@/platforms/facebook/schemas/feed-schema";
 import { mediaSchema } from "@/platforms/facebook/schemas/media-schema";
+import { pageInfoSchema } from "@/platforms/facebook/schemas/page-info-schema";
 import { partSchema } from "@/platforms/facebook/schemas/part-schema";
 import { type FacebookStory } from "@/platforms/facebook/schemas/story-schema";
 import { asObject, nestedObjects, asString } from "@/platforms/json";
@@ -37,9 +41,9 @@ const playbackKeys = [
 
 const isFacebook = (url: URL) => /(^|\.)facebook\.com$/.test(url.hostname);
 
-function mediaFor(attachments: unknown): FeedMedia[] {
+function mediaFor(entries: Iterable<unknown>) {
   const media = new Map<string, FeedMedia>();
-  for (const entry of nestedObjects(attachments)) {
+  for (const entry of entries) {
     const parsed = mediaSchema.safeParse(entry);
     if (!parsed.success) continue;
     const data = parsed.data;
@@ -77,7 +81,7 @@ function mediaFor(attachments: unknown): FeedMedia[] {
         : {}),
     });
   }
-  return [...media.values()];
+  return media;
 }
 
 function attachmentFor(attachments: unknown) {
@@ -142,7 +146,14 @@ function attachmentFor(attachments: unknown) {
   }
 }
 
-function postFor(node: FacebookStory): FeedPost | undefined {
+type LoadAlbum = (
+  token: string,
+) => Promise<ReadonlyMap<string, FeedMedia> | undefined>;
+
+async function postFor(
+  node: FacebookStory,
+  loadAlbum: LoadAlbum,
+): Promise<FeedPost | undefined> {
   const sections = node.comet_sections;
   const content = sections?.content?.story;
   const url =
@@ -179,11 +190,30 @@ function postFor(node: FacebookStory): FeedPost | undefined {
   const attached = content?.attached_story || node.attached_story;
   const attachments = [content?.attachments, node.attachments];
   const preview = attachmentFor(attachments);
-  const media = mediaFor([
-    attachments,
-    content?.short_form_video_context,
-    node.short_form_video_context,
-  ]);
+  const mediaById = mediaFor(
+    nestedObjects([
+      attachments,
+      content?.short_form_video_context,
+      node.short_form_video_context,
+    ]),
+  );
+  for (const attachment of nestedObjects(attachments)) {
+    const token = asString(attachment.mediaset_token);
+    const { count, nodes } = asObject(attachment.all_subattachments);
+    if (
+      token &&
+      mediaById.size &&
+      typeof count === "number" &&
+      count > (Array.isArray(nodes) ? nodes.length : mediaById.size)
+    ) {
+      const album = await loadAlbum(token);
+      if (album)
+        for (const [id, item] of album)
+          if (!mediaById.has(id)) mediaById.set(id, item);
+      break;
+    }
+  }
+  const media = [...mediaById.values()];
   if (preview?.image && !media.some((item) => item.url === preview.image?.url))
     media.push(preview.image);
   return {
@@ -195,7 +225,7 @@ function postFor(node: FacebookStory): FeedPost | undefined {
     text: content?.message?.text || node.message?.text || undefined,
     media,
     attachment: preview?.attachment,
-    quote: attached ? postFor(attached) : undefined,
+    quote: attached ? await postFor(attached, loadAlbum) : undefined,
   };
 }
 
@@ -219,8 +249,8 @@ function applyPatch(
   return { ...result, [key]: applyPatch(result[key], rest, patch) };
 }
 
-function parseFacebookFeed(response: string) {
-  // The response streams the feed as patches into one JSON tree.
+function readFacebookResponse(response: string) {
+  // Facebook can stream a response as patches into one JSON tree.
   let data: unknown = {};
   for (const line of response.trim().split("\n")) {
     const part = partSchema.parse(JSON.parse(line));
@@ -228,6 +258,10 @@ function parseFacebookFeed(response: string) {
     if (part.data !== undefined)
       data = applyPatch(data, part.path || [], part.data);
   }
+  return data;
+}
+
+async function parseFacebookFeed(data: unknown, loadAlbum: LoadAlbum) {
   const feed = feedSchema.safeParse(asObject(data, "viewer").news_feed);
   if (!feed.success) throw new FeedError(t("facebookFeedIncomplete"));
   const items: ExtractedItem[] = [];
@@ -243,7 +277,7 @@ function parseFacebookFeed(response: string) {
       continue;
     const context = asObject(node.comet_sections?.context_layout?.story);
     if (context.unconnected_waist_data) continue;
-    const post = postFor(node);
+    const post = await postFor(node, loadAlbum);
     if (!post?.sourceId || !post.publishedAt) continue;
     items.push({ ...post, sourceId: post.sourceId, media: post.media || [] });
   }
@@ -254,12 +288,119 @@ function parseFacebookFeed(response: string) {
   };
 }
 
-export async function* facebookFeed(
+async function facebookQuery(
   request: FeedRequest,
-): AsyncGenerator<FeedPage> {
-  const html = await (
-    await request.fetch("https://www.facebook.com/?filter=all&sk=h_chr")
-  ).text();
+  token: string,
+  name: string,
+  docId: string,
+  variables: Record<string, unknown>,
+) {
+  const response = await request.fetch(
+    "https://www.facebook.com/api/graphql/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        fb_dtsg: token,
+        fb_api_req_friendly_name: name,
+        variables: JSON.stringify(variables),
+        doc_id: docId,
+        server_timestamps: "true",
+      }).toString(),
+    },
+  );
+  return readFacebookResponse(await response.text());
+}
+
+const relayFlags = (names: string[]) =>
+  Object.fromEntries(
+    names.map((name) => [`__relay_internal__pv__${name}relayprovider`, false]),
+  );
+
+const albumPageFlags = relayFlags([
+  "GHLShouldChangeSponsoredDataFieldName",
+  "ShowWorkplaceAgentAttribution",
+]);
+
+const albumMediaSchema = z.object({
+  edges: z.array(z.object({ node: z.unknown() }).nullish()),
+  page_info: pageInfoSchema,
+});
+
+async function fetchFacebookAlbum(
+  request: FeedRequest,
+  token: string,
+  albumToken: string,
+) {
+  const data = await facebookQuery(
+    request,
+    token,
+    "CometPhotoAlbumQuery",
+    "30282495208004781",
+    {
+      feedbackSource: 65,
+      feedLocation: "PERMALINK",
+      focusCommentID: null,
+      mediasetToken: albumToken,
+      privacySelectorRenderLocation: "COMET_STREAM",
+      renderLocation: "permalink",
+      scale: 1,
+      useDefaultActor: false,
+      ...albumPageFlags,
+      ...relayFlags([
+        "TestPilotShouldIncludeDemoAdUseCase",
+        "CometUFIShareActionMigration",
+        "IsWorkUser",
+        "CometUFICommentAvatarStickerAnimatedImage",
+        "CometUFICommentActionLinksRewriteEnabled",
+        "CometUFICommentActionLinkStableIDs",
+        "CometUFIReactionsEnableShortName",
+        "CometUFISingleLineUFI",
+      ]),
+      __relay_internal__pv__CometUFICommentAutoTranslationTyperelayprovider:
+        "ORIGINAL",
+    },
+  );
+  const album = asObject(data, "album");
+  const id = asString(album.id);
+  let page = albumMediaSchema.parse(album.media);
+  const nodes = page.edges.map((edge) => edge?.node);
+  const cursors = new Set<string>();
+  while (page.page_info.has_next_page) {
+    const cursor = page.page_info.end_cursor;
+    if (!id || !cursor || cursors.has(cursor))
+      throw new FeedError(
+        t("feedDidNotAdvance", { platform: t("platformFacebook") }),
+      );
+    cursors.add(cursor);
+    const data = await facebookQuery(
+      request,
+      token,
+      "CometAlbumPhotoCollagePaginationQuery",
+      "29268016879508010",
+      {
+        count: 24,
+        cursor,
+        id,
+        renderLocation: "permalink",
+        scale: 1,
+        ...albumPageFlags,
+      },
+    );
+    page = albumMediaSchema.parse(asObject(data, "node").media);
+    nodes.push(...page.edges.map((edge) => edge?.node));
+  }
+  const media = mediaFor(nodes);
+  for (const [id, item] of media) {
+    const parsed = feedMediaSchema.safeParse(item);
+    if (parsed.success) media.set(id, parsed.data);
+    else media.delete(id);
+  }
+  return media;
+}
+
+async function loadFacebookToken(request: FeedRequest) {
+  const html = await (await request.fetch(facebookPlatform.startUrl)).text();
   if (/<form[^>]+action=["'][^"']*\/(?:login|checkpoint)/i.test(html))
     throw new FeedAccessError(t("facebookCheckLogin"));
   const marker = [
@@ -276,10 +417,35 @@ export async function* facebookFeed(
   const config = asObject(
     readBootstrap(html.slice(html.lastIndexOf(marker)), marker),
   );
-  const token = z
+  return z
     .string()
     .min(1)
     .parse(marker === "wlct.init(" ? config.dtsg : config.token);
+}
+
+export async function* facebookFeed(
+  request: FeedRequest,
+): AsyncGenerator<FeedPage> {
+  const token = await loadFacebookToken(request);
+  const albums = new Map<string, ReturnType<LoadAlbum>>();
+  const loadAlbum: LoadAlbum = (albumToken) => {
+    const existing = albums.get(albumToken);
+    if (existing) return existing;
+    const pending = fetchFacebookAlbum(request, token, albumToken).catch(
+      (error) => {
+        request.signal.throwIfAborted();
+        if (
+          error instanceof FeedAccessError ||
+          (error instanceof FeedError && error.status === 429)
+        )
+          throw error;
+        // An unavailable album should not hide the rest of the feed.
+        return undefined;
+      },
+    );
+    albums.set(albumToken, pending);
+    return pending;
+  };
   const variables: Record<string, unknown> = {
     RELAY_INCREMENTAL_DELIVERY: true,
     connectionClass: "EXCELLENT",
@@ -301,25 +467,17 @@ export async function* facebookFeed(
     __relay_internal__pv__CometUFICommentAutoTranslationTyperelayprovider:
       "ORIGINAL",
     __relay_internal__pv__GroupsCometGYSJFeedItemHeightrelayprovider: 150,
+    ...relayFlags(facebookFeedPresentationFlags),
   };
-  for (const name of facebookFeedPresentationFlags)
-    variables[`__relay_internal__pv__${name}relayprovider`] = false;
   yield* paginateFeed(request, t("platformFacebook"), async (cursor) => {
     if (cursor) variables.feedEndCursor = cursor;
-    const response = await request.fetch(
-      "https://www.facebook.com/api/graphql/",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          fb_dtsg: token,
-          fb_api_req_friendly_name: "CometModernHomeFeedQuery",
-          variables: JSON.stringify(variables),
-          doc_id: "28176044945385264",
-          server_timestamps: "true",
-        }).toString(),
-      },
+    const data = await facebookQuery(
+      request,
+      token,
+      "CometModernHomeFeedQuery",
+      "28176044945385264",
+      variables,
     );
-    return parseFacebookFeed(await response.text());
+    return parseFacebookFeed(data, loadAlbum);
   });
 }
