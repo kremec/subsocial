@@ -28,7 +28,8 @@ export const FeedList: FC<FeedListProps> = (props) => {
     updateViewport,
     listProps,
     mediaForRow,
-    fullscreen,
+    album,
+    setAlbum,
     showBackToTop,
     scrollToTop,
   } = useFeedList(props);
@@ -104,7 +105,16 @@ export const FeedList: FC<FeedListProps> = (props) => {
           </IconButton>
         )}
       </View>
-      {fullscreen && <FullscreenMedia {...fullscreen} />}
+      {album && (
+        <FullscreenMedia
+          {...album}
+          onIndexChange={(index) => {
+            album.onIndexChange(index);
+            setAlbum({ ...album, index });
+          }}
+          onClose={() => setAlbum(undefined)}
+        />
+      )}
     </Fragment>
   );
 };

@@ -8,7 +8,6 @@ import { FeedMediaItem } from "@/screens/feed/components/feed-media-item";
 import { FeedMediaContext } from "@/screens/feed/use-feed-list";
 import { useTheme } from "@/theme/use-theme";
 import { type FeedMedia } from "@/types/feed-media";
-import { type FeedAlbum } from "@/types/feed-post";
 import { type PlatformId } from "@/types/platform-id";
 
 interface FeedMediaCarouselProps {
@@ -17,45 +16,29 @@ interface FeedMediaCarouselProps {
   androidUrl?: string;
   sourceId?: string;
   media: FeedMedia[];
-  album?: FeedAlbum;
   onPress: () => void;
 }
 
 export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
-  const {
-    postUrl,
-    platform,
-    androidUrl,
-    sourceId,
-    media: previews,
-    album,
-    onPress,
-  } = props;
+  const { postUrl, platform, androidUrl, sourceId, media, onPress } = props;
   const theme = useTheme();
   const [mediaWidth, setMediaWidth] = useState(0);
-  const [index, setMediaIndex] = useState(0);
+  const [mediaIndex, setMediaIndex] = useState(0);
   const carousel = useRef<ScrollViewInstance>(null);
-  const { openMedia, mediaForAlbum } = useContext(FeedMediaContext)!;
-  const media = mediaForAlbum(previews, album);
-  const mediaIndex = Math.min(index, media.length - 1);
+  const { openMedia } = useContext(FeedMediaContext)!;
   const openAlbum = (index: number) => {
     setMediaIndex(index);
-    openMedia(
-      {
-        media: previews,
-        postUrl,
-        platform,
-        androidUrl,
-        sourceId,
-        index,
-        onIndexChange: setMediaIndex,
-      },
-      album,
-    );
+    openMedia({
+      media,
+      postUrl,
+      platform,
+      androidUrl,
+      sourceId,
+      index,
+      onIndexChange: setMediaIndex,
+    });
   };
-  const aspectRatio = Math.min(
-    ...previews.map((media) => media.aspectRatio || 1),
-  );
+  const aspectRatio = Math.min(...media.map((media) => media.aspectRatio || 1));
 
   return (
     <View
@@ -89,9 +72,9 @@ export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
           contentOffset={{ x: mediaIndex * mediaWidth, y: 0 }}
           nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
-          onContentSizeChange={() =>
+          onContentSizeChange={(width) =>
             carousel.current?.scrollTo({
-              x: mediaIndex * mediaWidth,
+              x: (mediaIndex * width) / media.length,
               animated: false,
             })
           }

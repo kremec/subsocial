@@ -146,7 +146,14 @@ function attachmentFor(attachments: unknown) {
   }
 }
 
-function postFor(node: FacebookStory): FeedPost | undefined {
+type LoadAlbum = (
+  token: string,
+) => Promise<ReadonlyMap<string, FeedMedia> | undefined>;
+
+async function postFor(
+  node: FacebookStory,
+  loadAlbum: LoadAlbum,
+): Promise<FeedPost | undefined> {
   const sections = node.comet_sections;
   const content = sections?.content?.story;
   const url =
@@ -190,21 +197,23 @@ function postFor(node: FacebookStory): FeedPost | undefined {
       node.short_form_video_context,
     ]),
   );
-  const media = [...mediaById.values()];
-  let album: FeedPost["album"];
   for (const attachment of nestedObjects(attachments)) {
     const token = asString(attachment.mediaset_token);
-    const { count } = asObject(attachment.all_subattachments);
+    const { count, nodes } = asObject(attachment.all_subattachments);
     if (
       token &&
-      media.length &&
+      mediaById.size &&
       typeof count === "number" &&
-      count > media.length
+      count > (Array.isArray(nodes) ? nodes.length : mediaById.size)
     ) {
-      album = { token, previewIds: [...mediaById.keys()] };
+      const album = await loadAlbum(token);
+      if (album)
+        for (const [id, item] of album)
+          if (!mediaById.has(id)) mediaById.set(id, item);
       break;
     }
   }
+  const media = [...mediaById.values()];
   if (preview?.image && !media.some((item) => item.url === preview.image?.url))
     media.push(preview.image);
   return {
@@ -215,9 +224,8 @@ function postFor(node: FacebookStory): FeedPost | undefined {
     authorName,
     text: content?.message?.text || node.message?.text || undefined,
     media,
-    album,
     attachment: preview?.attachment,
-    quote: attached ? postFor(attached) : undefined,
+    quote: attached ? await postFor(attached, loadAlbum) : undefined,
   };
 }
 
@@ -253,7 +261,7 @@ function readFacebookResponse(response: string) {
   return data;
 }
 
-function parseFacebookFeed(data: unknown) {
+async function parseFacebookFeed(data: unknown, loadAlbum: LoadAlbum) {
   const feed = feedSchema.safeParse(asObject(data, "viewer").news_feed);
   if (!feed.success) throw new FeedError(t("facebookFeedIncomplete"));
   const items: ExtractedItem[] = [];
@@ -269,7 +277,7 @@ function parseFacebookFeed(data: unknown) {
       continue;
     const context = asObject(node.comet_sections?.context_layout?.story);
     if (context.unconnected_waist_data) continue;
-    const post = postFor(node);
+    const post = await postFor(node, loadAlbum);
     if (!post?.sourceId || !post.publishedAt) continue;
     items.push({ ...post, sourceId: post.sourceId, media: post.media || [] });
   }
@@ -319,11 +327,11 @@ const albumMediaSchema = z.object({
   page_info: pageInfoSchema,
 });
 
-export async function resolveFacebookAlbum(
+async function fetchFacebookAlbum(
   request: FeedRequest,
+  token: string,
   albumToken: string,
 ) {
-  const token = await loadFacebookToken(request);
   const data = await facebookQuery(
     request,
     token,
@@ -419,6 +427,25 @@ export async function* facebookFeed(
   request: FeedRequest,
 ): AsyncGenerator<FeedPage> {
   const token = await loadFacebookToken(request);
+  const albums = new Map<string, ReturnType<LoadAlbum>>();
+  const loadAlbum: LoadAlbum = (albumToken) => {
+    const existing = albums.get(albumToken);
+    if (existing) return existing;
+    const pending = fetchFacebookAlbum(request, token, albumToken).catch(
+      (error) => {
+        request.signal.throwIfAborted();
+        if (
+          error instanceof FeedAccessError ||
+          (error instanceof FeedError && error.status === 429)
+        )
+          throw error;
+        // An unavailable album should not hide the rest of the feed.
+        return undefined;
+      },
+    );
+    albums.set(albumToken, pending);
+    return pending;
+  };
   const variables: Record<string, unknown> = {
     RELAY_INCREMENTAL_DELIVERY: true,
     connectionClass: "EXCELLENT",
@@ -451,6 +478,6 @@ export async function* facebookFeed(
       "28176044945385264",
       variables,
     );
-    return parseFacebookFeed(data);
+    return parseFacebookFeed(data, loadAlbum);
   });
 }

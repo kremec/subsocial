@@ -111,7 +111,6 @@ export const PostContent: FC<PostContentProps> = (props) => {
               androidUrl={post.androidUrl}
               sourceId={post.sourceId}
               media={post.media}
-              album={post.album}
               onPress={openPostUrl}
             />
           </Pressable>

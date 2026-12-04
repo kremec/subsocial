@@ -8,11 +8,10 @@ import CookieManager, {
 } from "@preeternal/react-native-cookie-manager";
 
 import { listPendingYouTubeItems } from "@/db/repositories/feed-items-repository";
-import { getPlatform, hasSession, ownsHost } from "@/platforms/platforms";
+import { hasSession, ownsHost } from "@/platforms/platforms";
 import { t } from "@/translation/use-translation";
 import { FeedAccessError } from "@/types/feed-access-error";
 import { FeedError } from "@/types/feed-error";
-import { type FeedMedia } from "@/types/feed-media";
 import { type FeedRequest } from "@/types/feed-request";
 import { type PlatformDefinition } from "@/types/platform-definition";
 import { PlatformId } from "@/types/platform-id";
@@ -57,11 +56,11 @@ async function syncCookies(platform: PlatformDefinition, fromWebKit: boolean) {
   );
 }
 
-async function createFeedRequest(
+export async function* platformFeed(
   platform: PlatformDefinition,
   signal: AbortSignal,
-  dates = new Map<string, number>(),
-): Promise<FeedRequest> {
+  dates: Map<string, number>,
+) {
   if ((retryAt.get(platform.id) ?? 0) > Date.now())
     throw new FeedError(t("feedRateLimited"));
   const session = await CookieManager.get(platform.startUrl, true);
@@ -127,26 +126,5 @@ async function createFeedRequest(
       return response;
     },
   };
-  return request;
-}
-
-export async function* platformFeed(
-  platform: PlatformDefinition,
-  signal: AbortSignal,
-  dates: Map<string, number>,
-) {
-  yield* platform.feed(await createFeedRequest(platform, signal, dates));
-}
-
-export async function platformAlbum(
-  platformId: PlatformId,
-  token: string,
-  signal: AbortSignal,
-): Promise<ReadonlyMap<string, FeedMedia>> {
-  const platform = getPlatform(platformId);
-  if (!platform.resolveAlbum) return new Map();
-  return platform.resolveAlbum(
-    await createFeedRequest(platform, signal),
-    token,
-  );
+  yield* platform.feed(request);
 }

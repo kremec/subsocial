@@ -16,10 +16,6 @@ export const feedPostSchema = z.object({
   androidUrl: z.url().optional(),
   publishedAt: z.number().positive().optional().catch(undefined),
   media: feedMediaListSchema.optional(),
-  album: z
-    .object({ token: z.string().min(1), previewIds: z.array(z.string()) })
-    .optional()
-    .catch(undefined),
   attachment: feedAttachmentSchema.optional().catch(undefined),
   context: z.string().optional(),
   get quote() {
@@ -28,4 +24,3 @@ export const feedPostSchema = z.object({
 });
 
 export type FeedPost = z.infer<typeof feedPostSchema>;
-export type FeedAlbum = NonNullable<FeedPost["album"]>;
