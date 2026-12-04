@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { aspectRatio } from "@/platforms/aspect-ratio";
-import { facebookFeedPresentationFlags } from "@/platforms/facebook/config";
+import {
+  facebookFeedPresentationFlags,
+  facebookPlatform,
+} from "@/platforms/facebook/config";
 import { edgeSchema } from "@/platforms/facebook/schemas/edge-schema";
 import { feedSchema } from "@/platforms/facebook/schemas/feed-schema";
 import { mediaSchema } from "@/platforms/facebook/schemas/media-schema";
@@ -255,21 +258,19 @@ function parseFacebookFeed(response: string) {
 }
 
 async function loadFacebookToken(request: FeedRequest) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    // Retry an unrecognized page once, asking the server for a fresh response.
-    const response = await request.fetch(
-      "https://www.facebook.com/?filter=all&sk=h_chr",
-      attempt ? { headers: { "Cache-Control": "no-cache" } } : undefined,
-    );
-    const html = await response.text();
-    // Facebook's mobile login page can return HTTP 200 without an HTML form.
-    const currentUser = '["CurrentUserInitialData",[],';
-    if (
-      /<form[^>]+action=["'][^"']*\/(?:login|checkpoint)/i.test(html) ||
-      (html.includes(currentUser) &&
-        asObject(readBootstrap(html, currentUser)).USER_ID === "0")
-    )
+  for (const canRetry of [true, false]) {
+    const html = await (await request.fetch(facebookPlatform.startUrl)).text();
+    if (/<form[^>]+action=["'][^"']*\/(?:login|checkpoint)/i.test(html))
       throw new FeedAccessError(t("facebookCheckLogin"));
+    // The mobile sign-in screen can have no HTML form even with cookies present.
+    if (
+      html.includes(
+        '"initialTracePolicy":"com.bloks.www.caa.login.login_homepage"',
+      )
+    ) {
+      if (canRetry && request.cookies.c_user && request.cookies.xs) continue;
+      throw new FeedAccessError(t("facebookCheckLogin"));
+    }
     const marker = [
       "wlct.init(",
       '["DTSGInitData",[],',
