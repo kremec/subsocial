@@ -34,6 +34,7 @@ import { type PlatformId } from "@/types/platform-id";
 
 interface FullscreenMediaProps {
   media: FeedMedia[];
+  loadMedia?: (signal: AbortSignal) => Promise<FeedMedia[]>;
   postUrl: string;
   platform: PlatformId;
   androidUrl?: string;
@@ -47,17 +48,35 @@ export type MediaAlbum = Omit<FullscreenMediaProps, "onClose">;
 
 export const FullscreenMedia: FC<FullscreenMediaProps> = (props) => {
   const {
-    media,
+    media: preview,
+    loadMedia,
     postUrl,
     platform,
     androidUrl,
     sourceId,
-    index: mediaIndex,
+    index,
     onIndexChange,
     onClose,
   } = props;
   const navigation = useNavigation();
   const { colors } = useTheme();
+  const [loadedMedia, setLoadedMedia] = useState<FeedMedia[] | null>();
+  const media = loadedMedia ?? preview;
+  const mediaIndex = Math.min(index, media.length - 1);
+  const loadingMedia = loadMedia && loadedMedia === undefined;
+  useEffect(() => {
+    if (!loadMedia) return;
+    const controller = new AbortController();
+    void loadMedia(controller.signal).then(
+      (items) => {
+        if (!controller.signal.aborted) setLoadedMedia(items);
+      },
+      () => {
+        if (!controller.signal.aborted) setLoadedMedia(null);
+      },
+    );
+    return () => controller.abort();
+  }, [loadMedia]);
   useEffect(() => {
     navigation.setOptions({ orientation: "default" });
     return () =>
@@ -230,7 +249,7 @@ export const FullscreenMedia: FC<FullscreenMediaProps> = (props) => {
                 />
               </IconButton>
             </SafeAreaView>
-            {media.length > 1 && (
+            {(media.length > 1 || loadingMedia) && (
               <SafeAreaView
                 pointerEvents="none"
                 style={{ position: "absolute", top: 16, alignSelf: "center" }}
@@ -246,6 +265,7 @@ export const FullscreenMedia: FC<FullscreenMediaProps> = (props) => {
                   }}
                 >
                   {mediaIndex + 1}/{media.length}
+                  {loadingMedia && ` · ${t("loading")}`}
                 </Typography>
               </SafeAreaView>
             )}

@@ -56,11 +56,11 @@ async function syncCookies(platform: PlatformDefinition, fromWebKit: boolean) {
   );
 }
 
-export async function* platformFeed(
+export async function createFeedRequest(
   platform: PlatformDefinition,
   signal: AbortSignal,
-  dates: Map<string, number>,
-) {
+  dates = new Map<string, number>(),
+): Promise<FeedRequest> {
   if ((retryAt.get(platform.id) ?? 0) > Date.now())
     throw new FeedError(t("feedRateLimited"));
   const session = await CookieManager.get(platform.startUrl, true);
@@ -126,5 +126,13 @@ export async function* platformFeed(
       return response;
     },
   };
-  yield* platform.feed(request);
+  return request;
+}
+
+export async function* platformFeed(
+  platform: PlatformDefinition,
+  signal: AbortSignal,
+  dates: Map<string, number>,
+) {
+  yield* platform.feed(await createFeedRequest(platform, signal, dates));
 }

@@ -16,11 +16,13 @@ interface FeedMediaCarouselProps {
   androidUrl?: string;
   sourceId?: string;
   media: FeedMedia[];
+  loadMedia?: (signal: AbortSignal) => Promise<FeedMedia[]>;
   onPress: () => void;
 }
 
 export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
-  const { postUrl, platform, androidUrl, sourceId, media, onPress } = props;
+  const { postUrl, platform, androidUrl, sourceId, media, loadMedia, onPress } =
+    props;
   const theme = useTheme();
   const [mediaWidth, setMediaWidth] = useState(0);
   const [mediaIndex, setMediaIndex] = useState(0);
@@ -30,12 +32,15 @@ export const FeedMediaCarousel: FC<FeedMediaCarouselProps> = (props) => {
     setMediaIndex(index);
     openMedia({
       media,
+      loadMedia,
       postUrl,
       platform,
       androidUrl,
       sourceId,
       index,
-      onIndexChange: setMediaIndex,
+      onIndexChange: (selectedIndex) => {
+        if (selectedIndex < media.length) setMediaIndex(selectedIndex);
+      },
     });
   };
   const aspectRatio = Math.min(...media.map((media) => media.aspectRatio || 1));
