@@ -254,32 +254,47 @@ function parseFacebookFeed(response: string) {
   };
 }
 
+async function loadFacebookToken(request: FeedRequest) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    // Retry an unrecognized page once, asking the server for a fresh response.
+    const response = await request.fetch(
+      "https://www.facebook.com/?filter=all&sk=h_chr",
+      attempt ? { headers: { "Cache-Control": "no-cache" } } : undefined,
+    );
+    const html = await response.text();
+    // Facebook's mobile login page can return HTTP 200 without an HTML form.
+    const currentUser = '["CurrentUserInitialData",[],';
+    if (
+      /<form[^>]+action=["'][^"']*\/(?:login|checkpoint)/i.test(html) ||
+      (html.includes(currentUser) &&
+        asObject(readBootstrap(html, currentUser)).USER_ID === "0")
+    )
+      throw new FeedAccessError(t("facebookCheckLogin"));
+    const marker = [
+      "wlct.init(",
+      '["DTSGInitData",[],',
+      '["DTSGInitialData",[],',
+    ].find((value) => html.includes(value));
+    if (!marker) continue;
+    const config = asObject(
+      readBootstrap(html.slice(html.lastIndexOf(marker)), marker),
+    );
+    return z
+      .string()
+      .min(1)
+      .parse(marker === "wlct.init(" ? config.dtsg : config.token);
+  }
+  throw new FeedError(
+    t("platformConfigurationUnavailable", {
+      platform: t("platformFacebook"),
+    }),
+  );
+}
+
 export async function* facebookFeed(
   request: FeedRequest,
 ): AsyncGenerator<FeedPage> {
-  const html = await (
-    await request.fetch("https://www.facebook.com/?filter=all&sk=h_chr")
-  ).text();
-  if (/<form[^>]+action=["'][^"']*\/(?:login|checkpoint)/i.test(html))
-    throw new FeedAccessError(t("facebookCheckLogin"));
-  const marker = [
-    "wlct.init(",
-    '["DTSGInitData",[],',
-    '["DTSGInitialData",[],',
-  ].find((value) => html.includes(value));
-  if (!marker)
-    throw new FeedError(
-      t("platformConfigurationUnavailable", {
-        platform: t("platformFacebook"),
-      }),
-    );
-  const config = asObject(
-    readBootstrap(html.slice(html.lastIndexOf(marker)), marker),
-  );
-  const token = z
-    .string()
-    .min(1)
-    .parse(marker === "wlct.init(" ? config.dtsg : config.token);
+  const token = await loadFacebookToken(request);
   const variables: Record<string, unknown> = {
     RELAY_INCREMENTAL_DELIVERY: true,
     connectionClass: "EXCELLENT",
