@@ -20,17 +20,18 @@ export interface ExtractionBatch {
 // Partial refreshes can omit media or quoted content that was already loaded.
 function mergePost<T extends FeedPost>(post: T, previous?: FeedPost): T {
   if (!previous || previous.url !== post.url) return post;
-  const media =
+  const mediaPost =
     (post.media?.length ?? 0) >= (previous.media?.length ?? 0)
-      ? post.media
-      : previous.media;
+      ? post
+      : previous;
   return {
     ...post,
     publishedAt: post.publishedAt ?? previous.publishedAt,
     replyToSourceId: post.replyToSourceId ?? previous.replyToSourceId,
     threadContextSourceId:
       post.threadContextSourceId ?? previous.threadContextSourceId,
-    media: media?.map((item, index) => {
+    facebookAlbum: mediaPost.facebookAlbum,
+    media: mediaPost.media?.map((item, index) => {
       const loaded = previous.media?.[index];
       const merged =
         item.type === FeedMediaType.VIDEO &&
