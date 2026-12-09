@@ -67,9 +67,12 @@ The initial migration retains existing tables and rows while creating a missing 
 The initial migration's JSON index expressions are corrected for [Drizzle Kit #6062](https://github.com/drizzle-team/drizzle-orm/issues/6062);
 review generated expression indexes until that fix reaches the stable tooling.
 
-Bun patches masked-view so Gradle does not change its manifest contents after installation,
-Expo UI so the shared Slider supports release callbacks and colors, and Drizzle so one-shot
-SQLite queries finalize their prepared statements. These patches are declared in package.json.
+Bun patches Expo UI so the shared Slider supports release callbacks and colors, and Drizzle so
+one-shot SQLite queries finalize their prepared statements. These patches are declared in package.json.
+
+Gesture Handler stays above Expo SDK 58's recommended version for the
+[Android startup crash fix](https://github.com/software-mansion/react-native-gesture-handler/issues/4523).
+The `expo.install.exclude` entry keeps Expo from downgrading Gesture Handler.
 
 Bun also patches expo-quick-actions 6.0.2 so an Android shortcut with a `targetUrl` param opens
 that URL in the platform's own app, using the app's icon. Upstream shortcuts can only reopen
