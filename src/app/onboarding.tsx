@@ -1,6 +1,7 @@
 import { type FC } from "react";
 
-import { useCanGoBack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRoute } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 
 import { platforms } from "@/platforms/platforms";
 import { BrowserScreen } from "@/screens/browser/browser-screen";
@@ -8,10 +9,12 @@ import { OnboardingScreen } from "@/screens/onboarding/onboarding-screen";
 
 const OnboardingRoute: FC = () => {
   const { platform, action } = useLocalSearchParams();
-  const canGoBack = useCanGoBack();
+  const { key } = useRoute();
+  const isFirst = useNavigationState((state) => state.routes[0].key === key);
   const connection = platforms.find((item) => item.id === platform);
 
-  if (connection && canGoBack) {
+  // Keep the first entry on the chooser even if a deep link supplied a platform.
+  if (connection && !isFirst) {
     return (
       <BrowserScreen
         platform={connection}
