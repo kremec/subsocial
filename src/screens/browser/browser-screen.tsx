@@ -1,7 +1,7 @@
 import { type FC, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 
-import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { router, usePreventRemove } from "expo-router";
 
 import { WebView } from "react-native-webview";
 
@@ -10,20 +10,23 @@ import { Icon, IconName } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Screen } from "@/components/ui/screen";
 import { openPlatformApp } from "@/platforms/open-post";
-import { getPlatform } from "@/platforms/platforms";
 import { resetPlatformSession, syncPlatformSession } from "@/platforms/session";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useTheme } from "@/theme/use-theme";
 import { t } from "@/translation/use-translation";
-import { type PlatformId } from "@/types/platform-id";
+import { type PlatformDefinition } from "@/types/platform-definition";
 
-export const BrowserScreen: FC = () => {
+interface BrowserScreenProps {
+  platform: PlatformDefinition;
+  initialUrl?: string;
+}
+
+export const BrowserScreen: FC<BrowserScreenProps> = (props) => {
+  const { platform, initialUrl } = props;
   const theme = useTheme();
-  const params = useLocalSearchParams<{ platform: PlatformId; url?: string }>();
-  const platform = getPlatform(params.platform);
   const webView = useRef<WebView<object>>(null);
   const [url, setUrl] = useState<string | null>(
-    params.url || platform.loginUrl,
+    initialUrl || platform.loginUrl,
   );
   const resetting = url === null;
   usePreventRemove(resetting);
@@ -41,11 +44,11 @@ export const BrowserScreen: FC = () => {
     void resetPlatformSession(platform).then(
       () => setUrl(platform.loginUrl),
       () => {
-        setUrl(params.url || platform.loginUrl);
+        setUrl(initialUrl || platform.loginUrl);
         Alert.alert(t("logoutFailed"), t("logoutRetry"));
       },
     );
-  }, [platform, params.url, url]);
+  }, [platform, initialUrl, url]);
 
   const logOut = () =>
     Alert.alert(

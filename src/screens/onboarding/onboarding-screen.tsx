@@ -1,11 +1,12 @@
 import { type FC } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
+import { router } from "expo-router";
+
 import { PlatformIcon } from "@/components/platform-icon";
 import { Icon, IconName } from "@/components/ui/icon";
 import { Screen } from "@/components/ui/screen";
 import { Typography } from "@/components/ui/typography";
-import { openBrowser } from "@/platforms/open-post";
 import { platforms } from "@/platforms/platforms";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useTheme } from "@/theme/use-theme";
@@ -85,10 +86,13 @@ export const OnboardingScreen: FC = () => {
                       : t("connectPlatform", { platform: platform.label })
                   }
                   onPress={() => {
-                    openBrowser(
-                      platform.id,
-                      isConnected ? platform.startUrl : platform.loginUrl,
-                    );
+                    router.push({
+                      pathname: "/onboarding",
+                      params: {
+                        platform: platform.id,
+                        action: isConnected ? "manage" : "connect",
+                      },
+                    });
                   }}
                   style={({ pressed }) => ({
                     minHeight: 70,
