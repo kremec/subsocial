@@ -11,7 +11,12 @@ import { useSettingsStore } from "@/stores/settings-store";
 import { useTheme } from "@/theme/use-theme";
 import { t } from "@/translation/use-translation";
 
-export const OnboardingScreen: FC = () => {
+interface OnboardingScreenProps {
+  onContinue: () => void;
+}
+
+export const OnboardingScreen: FC<OnboardingScreenProps> = (props) => {
+  const { onContinue } = props;
   const theme = useTheme();
   const connected = useSettingsStore(
     (state) => state.settings.connectedPlatforms,
@@ -87,7 +92,7 @@ export const OnboardingScreen: FC = () => {
                   onPress={() => {
                     openBrowser(
                       platform.id,
-                      isConnected ? platform.startUrl : platform.loginUrl,
+                      isConnected ? platform.startUrl : undefined,
                     );
                   }}
                   style={({ pressed }) => ({
@@ -126,9 +131,7 @@ export const OnboardingScreen: FC = () => {
           accessibilityRole="button"
           accessibilityLabel={t("continueToFeed")}
           disabled={!canContinue}
-          onPress={() =>
-            useSettingsStore.getState().updateSettings({ onboarded: true })
-          }
+          onPress={onContinue}
           style={({ pressed }) => ({
             minHeight: 52,
             alignItems: "center",
