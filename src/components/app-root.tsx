@@ -31,14 +31,14 @@ export const AppRoot: FC = () => {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={onboarded}>
+        <Stack.Protected guard={onboarded} redirectTo="/onboarding">
           <Stack.Screen name="index" />
-          <Stack.Screen name="browser" />
           <Stack.Screen name="search" />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" />
         </Stack.Protected>
+        <Stack.Screen name="browser" />
       </Stack>
       <Toast />
     </GestureHandlerRootView>
