@@ -1,6 +1,7 @@
 import { type FC } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
+import { AppUpdates } from "@/components/app-updates";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Icon, IconName } from "@/components/ui/icon";
 import { Screen } from "@/components/ui/screen";
@@ -125,6 +126,7 @@ export const OnboardingScreen: FC<OnboardingScreenProps> = (props) => {
               );
             })}
           </View>
+          <AppUpdates />
         </ScrollView>
 
         <Pressable

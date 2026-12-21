@@ -35,6 +35,7 @@ export default {
   },
   android: {
     package: appId,
+    permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     predictiveBackGestureEnabled: false,
   },
   plugins: [

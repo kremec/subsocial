@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useAppBootstrap } from "@/bootstrap/use-app-bootstrap";
 import { AppLoadingScreen } from "@/components/app-loading-screen";
+import { AppUpdates } from "@/components/app-updates";
 import { Toast } from "@/components/ui/toast";
 import { usePlatformShortcuts } from "@/platforms/use-platform-shortcuts";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -40,6 +41,7 @@ export const AppRoot: FC = () => {
         </Stack.Protected>
         <Stack.Screen name="browser" />
       </Stack>
+      <AppUpdates automatic />
       <Toast />
     </GestureHandlerRootView>
   );

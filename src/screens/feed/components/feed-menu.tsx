@@ -1,6 +1,7 @@
 import { type FC } from "react";
 import { View } from "react-native";
 
+import { AppUpdates } from "@/components/app-updates";
 import { PlatformIcon } from "@/components/platform-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Icon, IconName } from "@/components/ui/icon";
@@ -155,6 +156,7 @@ export const FeedMenu: FC<FeedMenuProps> = (props) => {
             </View>
           );
         })}
+        <AppUpdates />
       </View>
     </BottomSheet>
   );
