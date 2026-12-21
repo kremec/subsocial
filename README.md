@@ -78,9 +78,9 @@ Bun also patches expo-quick-actions 6.0.2 so an Android shortcut with a `targetU
 that URL in the platform's own app, using the app's icon. Upstream shortcuts can only reopen
 subsocial. Keep the patch until upstream supports external shortcut targets.
 
-## Private releases
+## Internal releases
 
-See [private Android and iOS releases](RELEASES.md) for signing, GitHub Releases and invite setup.
+See [Android and iOS releases](RELEASES.md) for signing, install links and automatic update checks.
 
 ## License
 
