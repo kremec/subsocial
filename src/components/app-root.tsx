@@ -13,7 +13,7 @@ import { useSettingsStore } from "@/stores/settings-store";
 import { useTheme } from "@/theme/use-theme";
 
 export const AppRoot: FC = () => {
-  const { ready, release, dismissUpdate } = useAppBootstrap();
+  const { ready } = useAppBootstrap();
   const onboarded = useSettingsStore((state) => state.settings.onboarded);
   const { colors, themeName } = useTheme();
   usePlatformShortcuts(ready);
@@ -41,7 +41,7 @@ export const AppRoot: FC = () => {
         </Stack.Protected>
         <Stack.Screen name="browser" />
       </Stack>
-      {release && <UpdateDialog release={release} onClose={dismissUpdate} />}
+      <UpdateDialog />
       <Toast />
     </GestureHandlerRootView>
   );

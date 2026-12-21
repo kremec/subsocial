@@ -3,17 +3,9 @@ import { useEffect, useState } from "react";
 import { migrateDatabase } from "@/db/database-migration";
 import { logError } from "@/logging/logger";
 import { syncPlatformSessions } from "@/platforms/session";
-import { checkForUpdate, type Release } from "@/updates";
 
 export function useAppBootstrap() {
-  const [release, setRelease] = useState<Release>();
   const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    void checkForUpdate()
-      .then(setRelease)
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -33,5 +25,5 @@ export function useAppBootstrap() {
     };
   }, []);
 
-  return { ready, release, dismissUpdate: () => setRelease(undefined) };
+  return { ready };
 }
