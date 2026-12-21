@@ -11,12 +11,6 @@ export default {
   name: IS_DEV ? "subsocial (DEV)" : "subsocial",
   slug: "subsocial",
   version: "0.1.11",
-  runtimeVersion: {
-    policy: "fingerprint",
-  },
-  updates: {
-    url: `https://u.expo.dev/${projectId}`,
-  },
   orientation: "default",
   icon: "./assets/icon.png",
   scheme: "subsocial",
@@ -35,6 +29,7 @@ export default {
   },
   android: {
     package: appId,
+    permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     predictiveBackGestureEnabled: false,
   },
   plugins: [

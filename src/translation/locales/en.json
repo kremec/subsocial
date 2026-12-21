@@ -1,5 +1,11 @@
 {
   "loading": "Loading…",
+  "updateAvailable": "Version %{version} is available",
+  "updateInstall": "Update",
+  "updateDownloading": "Downloading…",
+  "updateInstallFailed": "Couldn’t start the update. Please try again.",
+  "updatePermission": "Allow installs from this app in Settings, then tap Update again.",
+  "updateClose": "Close",
   "connectionsCheckFailed": "Could not check platform connections.",
   "onboardingTitle": "Connect your feeds",
   "onboardingDescription": "Connect at least one platform to continue.",
