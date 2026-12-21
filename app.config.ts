@@ -7,10 +7,19 @@ const IS_DEV = process.env.APP_VARIANT === "development";
 const appId = IS_DEV ? "com.subbyte.subsocial.dev" : "com.subbyte.subsocial";
 const projectId = "2236c731-2281-4d29-b10b-1338e1099ef7";
 
+const platform = process.env.EAS_BUILD_PLATFORM;
+const updateUrl =
+  platform === "ios"
+    ? process.env.IOS_UPDATE_URL
+    : platform === "android"
+      ? process.env.ANDROID_UPDATE_URL
+      : undefined;
+
 if (process.env.EAS_BUILD_PROFILE === "production") {
-  const feed = /^https:\/\/subsocial-[a-z0-9]+\.expo\.app\/[a-f0-9]{32}\.json$/;
-  if (!feed.test(process.env.EXPO_PUBLIC_UPDATE_URL ?? ""))
-    throw new Error("Invalid EXPO_PUBLIC_UPDATE_URL");
+  const feed =
+    /^https:\/\/subsocial-[a-z0-9]+\.expo\.app\/(android|ios)-[a-f0-9]{32}\.json$/;
+  if (!updateUrl || feed.exec(updateUrl)?.[1] !== platform)
+    throw new Error("Invalid platform update URL");
 }
 
 export default {
@@ -78,6 +87,7 @@ export default {
     reactCompiler: true,
   },
   extra: {
+    updateUrl,
     eas: {
       projectId,
     },
