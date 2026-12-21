@@ -80,7 +80,16 @@ subsocial. Keep the patch until upstream supports external shortcut targets.
 
 ## Internal releases
 
-See [Android and iOS releases](RELEASES.md) for signing, install links and automatic update checks.
+Push app changes to `main` to build Android and iOS and refresh the unlisted update feed. Before the first release:
+
+1. Create a [secret gist](https://gist.github.com/) named `subsocial.json` containing `{}`. Set [EAS variables](https://docs.expo.dev/eas/environment-variables/):
+   - Production + preview: `EXPO_PUBLIC_UPDATE_URL` (sensitive) = `https://gist.githubusercontent.com/OWNER/GIST_ID/raw/subsocial.json`.
+   - Preview only (publish job): `GIST_TOKEN` (secret) with Gists read/write.
+2. Connect GitHub in EAS (root: `.`) and allow unauthenticated internal builds. Keep the existing Android keystore.
+3. Join the Apple Developer Program, run `eas device:create` for each iPhone, then `eas credentials:configure-build -p ios -e production` for `com.subbyte.subsocial` and `eas credentials:configure-build -p android -e production`.
+4. Share only the [EAS install link](https://docs.expo.dev/build/internal-distribution/) with friends. Anyone with the feed can download the APK and IPA (including device IDs), but only registered iPhones can install. [Export data](#export-and-import-data) before uninstalling a Play build, then install the APK, import and sign in again.
+
+Use `X.Y.Z` and integer EAS build counters. For new phones or annual renewal, refresh Ad Hoc profiles with `eas credentials -p ios`, rebuild and update before expiry. If [downloads expire](https://expo.dev/security), run `eas workflow:run .eas/workflows/release.yml` from a clean `main` checkout.
 
 ## License
 
