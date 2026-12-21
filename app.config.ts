@@ -8,8 +8,7 @@ const appId = IS_DEV ? "com.subbyte.subsocial.dev" : "com.subbyte.subsocial";
 const projectId = "2236c731-2281-4d29-b10b-1338e1099ef7";
 
 if (process.env.EAS_BUILD_PROFILE === "production") {
-  const feed =
-    /^https:\/\/gist\.githubusercontent\.com\/[\w-]+\/[a-f0-9]{32}\/raw\/subsocial\.json$/;
+  const feed = /^https:\/\/subsocial-[a-z0-9]+\.expo\.app\/[a-f0-9]{32}\.json$/;
   if (!feed.test(process.env.EXPO_PUBLIC_UPDATE_URL ?? ""))
     throw new Error("Invalid EXPO_PUBLIC_UPDATE_URL");
 }
