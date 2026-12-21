@@ -87,7 +87,12 @@ Push to `main` to build Android and iOS with EAS. GitHub Releases hosts only `up
 3. Join the Apple Developer Program, run `eas device:create` for each iPhone, then `eas credentials:configure-build -p ios -e production` for `com.subbyte.subsocial` and `eas credentials:configure-build -p android -e production`.
 4. Share the [EAS install link](https://docs.expo.dev/build/internal-distribution/) for the first install. The app checks for updates on launch and on request. [Export data](#export-and-import-data) before uninstalling a Play build, then install the APK, import and sign in again.
 
-Use `X.Y.Z` and integer EAS build counters. For a new iPhone, run `eas device:create`, then `eas build:resign -p ios -e production` with all devices selected. Send the new install link to that friend. For annual renewal, refresh Ad Hoc profiles with `eas credentials -p ios`, rebuild and update before expiry. If [downloads expire](https://expo.dev/security), run `eas workflow:run .eas/workflows/release.yml` from a clean `main` checkout.
+Use `X.Y.Z` and integer EAS build counters. For a new iPhone, run `eas device:create`, then `eas build:resign -p ios -e production` with all devices selected. Send the new install link to that friend. For annual renewal, refresh Ad Hoc profiles with `eas credentials -p ios`, rebuild and update before expiry. If [downloads expire](https://expo.dev/security), rerun the release from GitHub after this workflow has reached `main`:
+
+```sh
+git fetch origin main
+eas workflow:run .eas/workflows/release.yml --ref origin/main
+```
 
 ## License
 
