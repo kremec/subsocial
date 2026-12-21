@@ -80,7 +80,7 @@ subsocial. Keep the patch until upstream supports external shortcut targets.
 
 ## Internal releases
 
-Push app changes to `main` to build Android and iOS and refresh the unlisted update feed. Before the first release:
+Push to `main` to build Android and iOS and refresh the unlisted update feed. Before the first release:
 
 1. Create a [secret gist](https://gist.github.com/) named `subsocial.json` containing `{}`. Set [EAS variables](https://docs.expo.dev/eas/environment-variables/):
    - Production + preview: `EXPO_PUBLIC_UPDATE_URL` (sensitive) = `https://gist.githubusercontent.com/OWNER/GIST_ID/raw/subsocial.json`.
