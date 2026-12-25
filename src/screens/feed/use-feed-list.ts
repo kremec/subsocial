@@ -18,9 +18,9 @@ import {
 
 import { type MediaAlbum } from "@/components/fullscreen-media";
 import { findPositionIndex, positionFor } from "@/feed/feed-rows";
+import { useFeedSearch } from "@/screens/feed/use-feed-search";
 import { useSettingsStore } from "@/stores/settings-store";
 import { type FeedItem, type FeedRow } from "@/types/feed-item";
-import { type FeedPost } from "@/types/feed-post";
 
 interface ActiveVideo {
   rowId: string;
@@ -53,20 +53,6 @@ export interface FeedListOptions {
 }
 
 const viewabilityConfig = { viewAreaCoveragePercentThreshold: 30 };
-const normalize = (text: string) =>
-  text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-const postText = (post: FeedPost): string =>
-  [
-    post.title,
-    post.text,
-    post.authorName,
-    post.authorHandle,
-    post.context,
-    post.attachment?.title,
-    post.attachment?.description,
-    post.attachment?.startsAtText,
-    post.quote && postText(post.quote),
-  ].join(" ");
 const sameVideo = (left?: ActiveVideo, right?: ActiveVideo) =>
   left?.rowId === right?.rowId && left?.postUrl === right?.postUrl;
 
@@ -76,21 +62,7 @@ export function useFeedList(options: FeedListOptions) {
   const viewport = useRef<ViewInstance>(null);
   const localList = useRef<LegendListRef>(null);
   const list = listRef ?? localList;
-  const terms = normalize(query ?? "")
-    .split(/\s+/)
-    .filter(Boolean);
-  const rows = (
-    terms.length
-      ? items.filter((item) => {
-          const text = normalize(
-            [item.platform, ...item.rows.map((row) => postText(row.post))].join(
-              " ",
-            ),
-          );
-          return terms.every((term) => text.includes(term));
-        })
-      : items
-  ).flatMap((item) => item.rows);
+  const rows = useFeedSearch(items, query).flatMap((item) => item.rows);
   const [album, setAlbum] = useState<MediaAlbum>();
   const playing = visible && !album;
   const [now, setNow] = useState(Date.now);
