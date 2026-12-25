@@ -35,6 +35,11 @@ const importedRowSchema = z
       row.threadId.startsWith(`${row.platform}:`),
   );
 
+function* batches<T>(rows: T[]) {
+  const size = 32;
+  for (let i = 0; i < rows.length; i += size) yield rows.slice(i, i + size);
+}
+
 async function pickDatabaseFile(): Promise<string | null> {
   const result = await DocumentPicker.getDocumentAsync({
     copyToCacheDirectory: true,
@@ -72,8 +77,8 @@ export function importDatabase(): Promise<void> {
           db.delete(feedItemsTable)
             .where(sql`true`)
             .run();
-          for (const item of items)
-            db.insert(feedItemsTable).values(item).run();
+          for (const batch of batches(items))
+            db.insert(feedItemsTable).values(batch).run();
         });
         logInfo("db.import", "complete");
       } finally {
