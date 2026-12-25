@@ -132,15 +132,19 @@ export function saveExtraction(
     for (const [sourceId, row] of existing)
       if (!saved.has(sourceId))
         db.delete(feedItemsTable).where(eq(feedItemsTable.id, row.id)).run();
-    for (const [sourceId, row] of saved)
-      if (row !== existing.get(sourceId))
-        db.insert(feedItemsTable)
-          .values(row)
-          .onConflictDoUpdate({
-            target: feedItemsTable.id,
-            set: row,
-          })
-          .run();
+    for (const [sourceId, row] of saved) {
+      const previous = existing.get(sourceId);
+      if (row === previous) continue;
+      if (previous && JSON.stringify(row) === JSON.stringify(previous))
+        continue;
+      db.insert(feedItemsTable)
+        .values(row)
+        .onConflictDoUpdate({
+          target: feedItemsTable.id,
+          set: row,
+        })
+        .run();
+    }
   });
 }
 
