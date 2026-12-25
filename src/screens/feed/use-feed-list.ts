@@ -196,7 +196,7 @@ export function useFeedList(options: FeedListOptions) {
     updateViewport,
     album: focused ? album : undefined,
     setAlbum,
-    showBackToTop: backToTopScope === scrollScope,
+    showBackToTop: backToTopScope === scrollScope && rows.length > 0,
     scrollToTop: () =>
       list.current?.scrollToIndex({ index: 0, animated: false }),
     mediaForRow: (row: FeedRow): FeedMediaContextValue => ({
