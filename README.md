@@ -67,7 +67,7 @@ The initial migration retains existing tables and rows while creating a missing 
 The initial migration's JSON index expressions are corrected for [Drizzle Kit #6062](https://github.com/drizzle-team/drizzle-orm/issues/6062);
 review generated expression indexes until that fix reaches the stable tooling.
 
-Bun patches Expo UI so the shared Slider supports release callbacks and colors, and Drizzle so
+Bun patches Expo UI so the shared Slider supports custom colors, and Drizzle so
 one-shot SQLite queries finalize their prepared statements. These patches are declared in package.json.
 
 Gesture Handler stays above Expo SDK 58's recommended version for the
