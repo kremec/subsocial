@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -67,6 +68,10 @@ const postText = (post: FeedPost): string =>
     post.attachment?.startsAtText,
     post.quote && postText(post.quote),
   ].join(" ");
+const searchText = (item: FeedItem) =>
+  normalize(
+    [item.platform, ...item.rows.map((row) => postText(row.post))].join(" "),
+  );
 const sameVideo = (left?: ActiveVideo, right?: ActiveVideo) =>
   left?.rowId === right?.rowId && left?.postUrl === right?.postUrl;
 
@@ -79,16 +84,16 @@ export function useFeedList(options: FeedListOptions) {
   const terms = normalize(query ?? "")
     .split(/\s+/)
     .filter(Boolean);
+  const searching = terms.length > 0;
+  const texts = useMemo(
+    () => (searching ? items.map(searchText) : undefined),
+    [items, searching],
+  );
   const rows = (
-    terms.length
-      ? items.filter((item) => {
-          const text = normalize(
-            [item.platform, ...item.rows.map((row) => postText(row.post))].join(
-              " ",
-            ),
-          );
-          return terms.every((term) => text.includes(term));
-        })
+    texts
+      ? items.filter((_, index) =>
+          terms.every((term) => texts[index].includes(term)),
+        )
       : items
   ).flatMap((item) => item.rows);
   const [album, setAlbum] = useState<MediaAlbum>();
