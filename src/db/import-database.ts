@@ -72,13 +72,14 @@ export function importDatabase(): Promise<void> {
           .parse(sourceDb.select().from(feedItemsTable).all());
 
         // Replace data atomically, keeping the live schema and migration journal.
-        db.transaction(() => {
+        db.transaction((transaction) => {
           // A predicate prevents SQLite truncation from skipping change listeners.
-          db.delete(feedItemsTable)
+          transaction
+            .delete(feedItemsTable)
             .where(sql`true`)
             .run();
           for (const batch of batches(items))
-            db.insert(feedItemsTable).values(batch).run();
+            transaction.insert(feedItemsTable).values(batch).run();
         });
         logInfo("db.import", "complete");
       } finally {
