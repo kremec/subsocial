@@ -4,7 +4,7 @@ import { requireNativeModule } from "expo";
 import { router } from "expo-router";
 
 import { getPlatform } from "@/platforms/platforms";
-import { type PlatformId } from "@/types/platform-id";
+import { PlatformId } from "@/types/platform-id";
 
 interface PostLauncherModule {
   openPost: (
@@ -40,6 +40,9 @@ export async function openPost(
   url: string,
   androidUrl?: string,
 ) {
+  // X for Android opens /photo in the conversation even for text posts, bypassing For You.
+  if (id === PlatformId.X) androidUrl = `${url}/photo`;
+
   const opened = await postLauncher
     .openPost(url, getPlatform(id).androidPackage, androidUrl ?? null)
     .catch(() => false);
