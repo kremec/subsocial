@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { mediaNodeSchema } from "@/platforms/facebook/schemas/media-node-schema";
 
-export const mediaSchema = z.union([
+export const mediaSchema = z.discriminatedUnion("__typename", [
   mediaNodeSchema,
   z
     .object({
