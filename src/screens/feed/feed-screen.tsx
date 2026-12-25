@@ -1,4 +1,4 @@
-import { type FC } from "react";
+import { type FC, useRef } from "react";
 import { Pressable } from "react-native";
 
 import { useIsFocused } from "expo-router";
@@ -20,6 +20,7 @@ export const FeedScreen: FC = () => {
   const theme = useTheme();
   const focused = useIsFocused();
   const feed = useFeedRefresh(focused);
+  const importing = useRef(false);
   const visible = focused && feed.foreground;
 
   return (
@@ -30,8 +31,13 @@ export const FeedScreen: FC = () => {
         failedPlatforms={feed.failed}
         loadingPlatforms={feed.collection}
         onImportData={() => {
+          if (importing.current) return;
+          importing.current = true;
           feed.pause();
-          void importDatabase().finally(feed.reload);
+          void importDatabase().finally(() => {
+            importing.current = false;
+            feed.reload();
+          });
         }}
         onExportData={() => {
           void exportDatabase();
