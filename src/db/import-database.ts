@@ -35,11 +35,6 @@ const importedRowSchema = z
       row.threadId.startsWith(`${row.platform}:`),
   );
 
-function* batches<T>(rows: T[]) {
-  const size = 32;
-  for (let i = 0; i < rows.length; i += size) yield rows.slice(i, i + size);
-}
-
 async function pickDatabaseFile(): Promise<string | null> {
   const result = await DocumentPicker.getDocumentAsync({
     copyToCacheDirectory: true,
@@ -78,8 +73,13 @@ export function importDatabase(): Promise<void> {
             .delete(feedItemsTable)
             .where(sql`true`)
             .run();
-          for (const batch of batches(items))
-            transaction.insert(feedItemsTable).values(batch).run();
+          // Keep inserts below SQLite's parameter limit.
+          const size = 32;
+          for (let i = 0; i < items.length; i += size)
+            transaction
+              .insert(feedItemsTable)
+              .values(items.slice(i, i + size))
+              .run();
         });
         logInfo("db.import", "complete");
       } finally {
