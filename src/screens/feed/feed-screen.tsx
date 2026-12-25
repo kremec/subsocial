@@ -1,4 +1,4 @@
-import { type FC, useRef } from "react";
+import { type FC } from "react";
 import { Pressable } from "react-native";
 
 import { useIsFocused } from "expo-router";
@@ -7,7 +7,6 @@ import { Icon, IconName } from "@/components/ui/icon";
 import { Screen } from "@/components/ui/screen";
 import { Typography } from "@/components/ui/typography";
 import { exportDatabase } from "@/db/export-database";
-import { importDatabase } from "@/db/import-database";
 import { useFeedRefresh } from "@/feed/use-feed-refresh";
 import { openBrowser } from "@/platforms/open-post";
 import { getPlatform } from "@/platforms/platforms";
@@ -20,7 +19,6 @@ export const FeedScreen: FC = () => {
   const theme = useTheme();
   const focused = useIsFocused();
   const feed = useFeedRefresh(focused);
-  const importing = useRef(false);
   const visible = focused && feed.foreground;
 
   return (
@@ -30,15 +28,7 @@ export const FeedScreen: FC = () => {
         connectedPlatforms={feed.connected}
         failedPlatforms={feed.failed}
         loadingPlatforms={feed.collection}
-        onImportData={() => {
-          if (importing.current) return;
-          importing.current = true;
-          feed.pause();
-          void importDatabase().finally(() => {
-            importing.current = false;
-            feed.reload();
-          });
-        }}
+        onImportData={feed.importData}
         onExportData={() => {
           void exportDatabase();
         }}

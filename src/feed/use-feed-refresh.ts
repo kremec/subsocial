@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { showErrorToast } from "@/components/ui/toast";
+import { importDatabase } from "@/db/import-database";
 import { pruneFeedItems } from "@/db/repositories/feed-items-repository";
 import { collectFeed } from "@/feed/collect-feed";
 import { listFeedItems } from "@/feed/feed-rows";
@@ -30,7 +31,7 @@ export function useFeedRefresh(focused: boolean) {
     Partial<Record<PlatformId, CollectionStatus>>
   >({});
   const [pass, setPass] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const importing = useRef(false);
   const [foreground, setForeground] = useState(
     AppState.currentState === "active",
   );
@@ -39,7 +40,7 @@ export function useFeedRefresh(focused: boolean) {
   const refreshAll = useRef(true);
   const platforms = platformIdSchema.options;
   const collection =
-    focused && foreground && !paused
+    focused && foreground
       ? platforms.filter(
           (id) => statuses[id] === "collecting" || statuses[id] === "retrying",
         )
@@ -128,14 +129,14 @@ export function useFeedRefresh(focused: boolean) {
   });
 
   useEffect(() => {
-    if (!focused || !foreground || paused) return;
+    if (!focused || !foreground || importing.current) return;
     const current = new AbortController();
     controller.current = current;
     // Starts asynchronous collection; state updates follow the session lookup.
     // oxlint-disable-next-line react/set-state-in-effect
     void collect(current.signal);
     return () => current.abort();
-  }, [focused, foreground, paused, pass]);
+  }, [focused, foreground, pass]);
 
   const restart = () => {
     controller.current?.abort();
@@ -161,15 +162,16 @@ export function useFeedRefresh(focused: boolean) {
           ? hidden.filter((item) => item !== id)
           : [...hidden, id],
       }),
-    pause: () => {
-      setPaused(true);
+    importData: () => {
+      if (importing.current) return;
+      importing.current = true;
       controller.current?.abort();
-    },
-    reload: () => {
-      setItems(listFeedItems());
-      setPaused(false);
       setStatuses({});
-      restart();
+      void importDatabase().finally(() => {
+        importing.current = false;
+        setItems(listFeedItems());
+        restart();
+      });
     },
     refresh: () => {
       if (!collection.length) restart();

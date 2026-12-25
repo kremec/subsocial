@@ -100,47 +100,49 @@ function mergeThread(
   }
 }
 
-// Each collection is the only writer for its platform until it finishes or aborts.
-export function createFeedCollection(platform: PlatformId) {
-  let existing = new Map<string, FeedItemRow>();
+function loadFeedHistory(platform: PlatformId) {
+  const saved = new Map<string, FeedItemRow>();
   const dates = new Map<string, number>();
-  const pendingItems: ExtractedItem[] = [];
+  const pendingItems: ExtractedPost[] = [];
   const rows = db
     .select()
     .from(feedItemsTable)
     .where(eq(feedItemsTable.platform, platform))
     .all();
   for (const row of rows) {
-    existing.set(row.sourceId, row);
+    saved.set(row.sourceId, row);
     if (row.publishedAt !== null) dates.set(row.sourceId, row.publishedAt);
     else if (platform === PlatformId.YOUTUBE)
-      pendingItems.push({
-        ...row.post,
-        sourceId: row.sourceId,
-        media: row.post.media ?? [],
-      });
+      pendingItems.push({ ...row.post, sourceId: row.sourceId });
   }
+  return { saved, history: { dates, pendingItems } };
+}
+
+// Each collection owns its platform's saved posts until it finishes or aborts.
+export function createFeedCollection(platform: PlatformId) {
+  let { saved, history } = loadFeedHistory(platform);
 
   function savePage(items: ExtractedItem[], excluded: Set<string>) {
-    const saved = new Map(existing);
-    for (const id of excluded) saved.delete(id);
-    for (const item of items) {
-      if (!excluded.has(item.sourceId))
-        mergeThread(platform, item, saved, excluded);
-    }
+    const next = new Map(saved);
+    for (const id of excluded) next.delete(id);
+    for (const item of items) mergeThread(platform, item, next, excluded);
 
-    db.transaction(() => {
+    db.transaction((transaction) => {
       for (const id of excluded) {
-        const row = existing.get(id);
+        const row = saved.get(id);
         if (row)
-          db.delete(feedItemsTable).where(eq(feedItemsTable.id, row.id)).run();
+          transaction
+            .delete(feedItemsTable)
+            .where(eq(feedItemsTable.id, row.id))
+            .run();
       }
-      for (const [sourceId, row] of saved) {
-        const previous = existing.get(sourceId);
+      for (const [sourceId, row] of next) {
+        const previous = saved.get(sourceId);
         if (row === previous) continue;
         if (previous && JSON.stringify(row) === JSON.stringify(previous))
           continue;
-        db.insert(feedItemsTable)
+        transaction
+          .insert(feedItemsTable)
           .values(row)
           .onConflictDoUpdate({
             target: feedItemsTable.id,
@@ -149,10 +151,10 @@ export function createFeedCollection(platform: PlatformId) {
           .run();
       }
     });
-    existing = saved;
+    saved = next;
   }
 
-  return { dates, pendingItems, savePage };
+  return { history, savePage };
 }
 
 export function listFeedPosts(): FeedItemRow[] {

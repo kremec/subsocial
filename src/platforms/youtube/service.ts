@@ -152,7 +152,7 @@ export async function* youtubeFeed(
     if (data.error) throw new FeedError(t("youtubeApiFailed"));
     return data;
   };
-  let pending = request.pendingItems ?? [];
+  let pending = request.pendingItems;
   const seen = new Set<string>();
   const cursors = new Set<string>();
   while (!request.signal.aborted) {

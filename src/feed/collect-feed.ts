@@ -16,7 +16,8 @@ export async function collectFeed(
   signal: AbortSignal,
 ): Promise<void> {
   signal.throwIfAborted();
-  const { dates, pendingItems, savePage } = createFeedCollection(platform.id);
+  const { history, savePage } = createFeedCollection(platform.id);
+  const { dates } = history;
   const boundaryKey = `collection-known:${platform.id}`;
   const savedBoundary = Storage.getItemSync(boundaryKey);
   // Retain the original boundary while retrying partially saved collections.
@@ -47,8 +48,7 @@ export async function collectFeed(
 
   try {
     combined.throwIfAborted();
-    const pages = platformFeed(platform, combined, dates, pendingItems);
-    for await (const page of pages) {
+    for await (const page of platformFeed(platform, combined, history)) {
       combined.throwIfAborted();
       const items = extractedItemSchema.array().parse(page.items);
       const excluded = new Set(page.excludedSourceIds ?? []);

@@ -1,9 +1,12 @@
-import { type ExtractedItem } from "@/types/extracted-item";
+import { type ExtractedPost } from "@/types/extracted-post";
 
-export interface FeedRequest {
+export interface FeedHistory {
+  dates: Map<string, number>;
+  pendingItems: ExtractedPost[];
+}
+
+export interface FeedRequest extends FeedHistory {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   signal: AbortSignal;
-  dates: Map<string, number>;
   cookies: Record<string, string>;
-  pendingItems?: ExtractedItem[];
 }
