@@ -7,7 +7,6 @@ import { Icon, IconName } from "@/components/ui/icon";
 import { Screen } from "@/components/ui/screen";
 import { Typography } from "@/components/ui/typography";
 import { exportDatabase } from "@/db/export-database";
-import { importDatabase } from "@/db/import-database";
 import { useFeedRefresh } from "@/feed/use-feed-refresh";
 import { openBrowser } from "@/platforms/open-post";
 import { getPlatform } from "@/platforms/platforms";
@@ -29,10 +28,7 @@ export const FeedScreen: FC = () => {
         connectedPlatforms={feed.connected}
         failedPlatforms={feed.failed}
         loadingPlatforms={feed.collection}
-        onImportData={() => {
-          feed.pause();
-          void importDatabase().finally(feed.reload);
-        }}
+        onImportData={feed.importData}
         onExportData={() => {
           void exportDatabase();
         }}

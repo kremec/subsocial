@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { feedItemsTable } from "@/db/schema";
@@ -11,11 +11,6 @@ import { PlatformId } from "@/types/platform-id";
 export const feedItemLimit = 500;
 
 type FeedItemRow = typeof feedItemsTable.$inferSelect;
-
-export interface ExtractionBatch {
-  items: ExtractedItem[];
-  excludedSourceIds: string[];
-}
 
 // Partial refreshes can omit media or quoted content that was already loaded.
 function mergePost<T extends FeedPost>(post: T, previous?: FeedPost): T {
@@ -105,47 +100,61 @@ function mergeThread(
   }
 }
 
-export function saveExtraction(
-  platform: PlatformId,
-  batches: ExtractionBatch[],
-): void {
-  db.transaction(() => {
-    const existing = new Map(
-      db
-        .select()
-        .from(feedItemsTable)
-        .where(eq(feedItemsTable.platform, platform))
-        .all()
-        .map((row) => [row.sourceId, row]),
-    );
-    const saved = new Map(existing);
+function loadFeedHistory(platform: PlatformId) {
+  const saved = new Map<string, FeedItemRow>();
+  const dates = new Map<string, number>();
+  const pendingItems: ExtractedPost[] = [];
+  const rows = db
+    .select()
+    .from(feedItemsTable)
+    .where(eq(feedItemsTable.platform, platform))
+    .all();
+  for (const row of rows) {
+    saved.set(row.sourceId, row);
+    if (row.publishedAt !== null) dates.set(row.sourceId, row.publishedAt);
+    else if (platform === PlatformId.YOUTUBE)
+      pendingItems.push({ ...row.post, sourceId: row.sourceId });
+  }
+  return { saved, history: { dates, pendingItems } };
+}
 
-    for (const { items, excludedSourceIds } of batches) {
-      const excluded = new Set(excludedSourceIds);
-      for (const id of excluded) saved.delete(id);
-      for (const item of items) {
-        if (!excluded.has(item.sourceId))
-          mergeThread(platform, item, saved, excluded);
+// Each collection owns its platform's saved posts until it finishes or aborts.
+export function createFeedCollection(platform: PlatformId) {
+  let { saved, history } = loadFeedHistory(platform);
+
+  function savePage(items: ExtractedItem[], excluded: Set<string>) {
+    const next = new Map(saved);
+    for (const id of excluded) next.delete(id);
+    for (const item of items) mergeThread(platform, item, next, excluded);
+
+    db.transaction((transaction) => {
+      for (const id of excluded) {
+        const row = saved.get(id);
+        if (row)
+          transaction
+            .delete(feedItemsTable)
+            .where(eq(feedItemsTable.id, row.id))
+            .run();
       }
-    }
-    // Write each changed post once, preserving every other platform's data.
-    for (const [sourceId, row] of existing)
-      if (!saved.has(sourceId))
-        db.delete(feedItemsTable).where(eq(feedItemsTable.id, row.id)).run();
-    for (const [sourceId, row] of saved) {
-      const previous = existing.get(sourceId);
-      if (row === previous) continue;
-      if (previous && JSON.stringify(row) === JSON.stringify(previous))
-        continue;
-      db.insert(feedItemsTable)
-        .values(row)
-        .onConflictDoUpdate({
-          target: feedItemsTable.id,
-          set: row,
-        })
-        .run();
-    }
-  });
+      for (const [sourceId, row] of next) {
+        const previous = saved.get(sourceId);
+        if (row === previous) continue;
+        if (previous && JSON.stringify(row) === JSON.stringify(previous))
+          continue;
+        transaction
+          .insert(feedItemsTable)
+          .values(row)
+          .onConflictDoUpdate({
+            target: feedItemsTable.id,
+            set: row,
+          })
+          .run();
+      }
+    });
+    saved = next;
+  }
+
+  return { history, savePage };
 }
 
 export function listFeedPosts(): FeedItemRow[] {
@@ -168,41 +177,6 @@ export function pruneFeedItems(): void {
       ) WHERE position > ${feedItemLimit}
     )
   `);
-}
-
-export function listPendingYouTubeItems(): ExtractedItem[] {
-  return db
-    .select()
-    .from(feedItemsTable)
-    .where(
-      and(
-        eq(feedItemsTable.platform, PlatformId.YOUTUBE),
-        isNull(feedItemsTable.publishedAt),
-      ),
-    )
-    .all()
-    .map((row) => ({
-      ...row.post,
-      sourceId: row.sourceId,
-      media: row.post.media ?? [],
-    }));
-}
-
-export function listPublicationDates(platform: PlatformId): [string, number][] {
-  return db
-    .select({
-      sourceId: feedItemsTable.sourceId,
-      publishedAt: feedItemsTable.publishedAt,
-    })
-    .from(feedItemsTable)
-    .where(
-      and(
-        eq(feedItemsTable.platform, platform),
-        isNotNull(feedItemsTable.publishedAt),
-      ),
-    )
-    .all()
-    .map((row) => [row.sourceId, row.publishedAt!]);
 }
 
 export function deletePlatformPosts(platform: PlatformId): void {
