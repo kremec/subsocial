@@ -17,8 +17,8 @@ const postText = (post: FeedPost): string =>
     post.attachment?.startsAtText,
     post.quote && postText(post.quote),
   ].join(" ");
-const searchText = ({ platform, rows }: FeedItem) =>
-  [platform, ...rows.map(({ post }) => postText(post))].join(" ");
+const searchText = (item: FeedItem) =>
+  [item.platform, ...item.rows.map((row) => postText(row.post))].join(" ");
 
 export function useFeedSearch(items: FeedItem[], query = "") {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
