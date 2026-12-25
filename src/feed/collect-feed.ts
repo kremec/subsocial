@@ -1,9 +1,8 @@
 import Storage from "expo-sqlite/kv-store";
 
 import {
+  createFeedCollection,
   feedItemLimit,
-  listPublicationDates,
-  saveExtraction,
 } from "@/db/repositories/feed-items-repository";
 import { platformFeed } from "@/platforms/platform-feed";
 import { t } from "@/translation/use-translation";
@@ -17,7 +16,7 @@ export async function collectFeed(
   signal: AbortSignal,
 ): Promise<void> {
   signal.throwIfAborted();
-  const dates = new Map(listPublicationDates(platform.id));
+  const { dates, pendingItems, savePage } = createFeedCollection(platform.id);
   const boundaryKey = `collection-known:${platform.id}`;
   const savedBoundary = Storage.getItemSync(boundaryKey);
   // Retain the original boundary while retrying partially saved collections.
@@ -48,7 +47,8 @@ export async function collectFeed(
 
   try {
     combined.throwIfAborted();
-    for await (const page of platformFeed(platform, combined, dates)) {
+    const pages = platformFeed(platform, combined, dates, pendingItems);
+    for await (const page of pages) {
       combined.throwIfAborted();
       const items = extractedItemSchema.array().parse(page.items);
       const excluded = new Set(page.excludedSourceIds ?? []);
@@ -87,10 +87,7 @@ export async function collectFeed(
         if (!root) return [];
         return [{ ...root, media: root.media ?? [], thread: members }];
       });
-      if (dated.length || excluded.size)
-        saveExtraction(platform.id, [
-          { items: dated, excludedSourceIds: [...excluded] },
-        ]);
+      if (dated.length || excluded.size) savePage(dated, excluded);
       if (seen.size > size) {
         clearTimeout(timer);
         timer = setTimeout(() => stalled.abort(), 120_000);

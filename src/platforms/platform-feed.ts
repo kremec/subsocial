@@ -7,9 +7,9 @@ import CookieManager, {
   type Cookies,
 } from "@preeternal/react-native-cookie-manager";
 
-import { listPendingYouTubeItems } from "@/db/repositories/feed-items-repository";
 import { hasSession, ownsHost } from "@/platforms/platforms";
 import { t } from "@/translation/use-translation";
+import { type ExtractedItem } from "@/types/extracted-item";
 import { FeedAccessError } from "@/types/feed-access-error";
 import { FeedError } from "@/types/feed-error";
 import { type FeedRequest } from "@/types/feed-request";
@@ -60,6 +60,7 @@ export async function* platformFeed(
   platform: PlatformDefinition,
   signal: AbortSignal,
   dates: Map<string, number>,
+  pendingItems: ExtractedItem[],
 ) {
   if ((retryAt.get(platform.id) ?? 0) > Date.now())
     throw new FeedError(t("feedRateLimited"));
@@ -76,8 +77,7 @@ export async function* platformFeed(
     cookies: cookieValues(session),
     signal,
     dates,
-    pendingItems:
-      platform.id === PlatformId.YOUTUBE ? listPendingYouTubeItems() : [],
+    pendingItems,
     fetch: async (url, init) => {
       if (signal.aborted) throw new FeedError(t("feedCancelled"));
       const { protocol, hostname } = new URL(url);
