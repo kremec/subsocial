@@ -3,8 +3,10 @@ import { useMemo } from "react";
 import type { FeedItem } from "@/types/feed-item";
 import type { FeedPost } from "@/types/feed-post";
 
+// Hermes can skip the Unicode lookup for word characters, which never include marks.
+const combiningMarks = /(?!\w)\p{Mark}/gu;
 const normalize = (text: string) =>
-  text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  text.toLowerCase().normalize("NFD").replace(combiningMarks, "");
 const postText = (post: FeedPost): string =>
   [
     post.title,
