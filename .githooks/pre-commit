@@ -1,7 +1,17 @@
 #!/usr/bin/env sh
 set -eu
 
-bun --check
-bunx --no-install oxfmt --check
-bunx --no-install oxlint src
-bunx expo-doctor@latest
+bun --check &
+types=$!
+bunx --no-install oxfmt --check &
+format=$!
+bunx --no-install oxlint src &
+lint=$!
+bunx --bun expo-doctor@latest &
+doctor=$!
+
+status=0
+for pid in "$types" "$format" "$lint" "$doctor"; do
+  wait "$pid" || status=1
+done
+exit "$status"
